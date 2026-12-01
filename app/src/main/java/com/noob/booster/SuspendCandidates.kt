@@ -42,5 +42,6 @@ object SuspendCandidates {
             }
             .distinctBy { it.first }
             .take(12)
+            .toList()
     }
 }

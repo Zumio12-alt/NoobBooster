@@ -70,78 +70,6 @@ class MainActivity : AppCompatActivity() {
             status.text = "Thermal watch started."
         }
 
-package com.noob.booster
-
-import android.content.Intent
-import android.content.pm.PackageManager
-import android.os.BatteryManager
-import android.os.Bundle
-import android.widget.*
-import androidx.appcompat.app.AlertDialog
-import androidx.appcompat.app.AppCompatActivity
-import rikka.shizuku.Shizuku
-
-class MainActivity : AppCompatActivity() {
-
-    private val REQ = 4242
-    private lateinit var engine: BoostEngine
-
-    private lateinit var tierSlider: SeekBar
-    private lateinit var tierLabel: TextView
-    private lateinit var boostBtn: Button
-    private lateinit var revertBtn: Button
-    private lateinit var diagBtn: Button
-    private lateinit var thermalBtn: Button
-    private lateinit var status: TextView
-    private lateinit var appList: ListView
-
-    private var packages = mutableListOf<String>()
-    private var appNames = mutableListOf<String>()
-
-    private val shizukuListener = Shizuku.OnRequestPermissionResultListener { req, grant ->
-        if (req == REQ) {
-            status.text = if (grant == PackageManager.PERMISSION_GRANTED)
-                "Shizuku granted. Ready." else "Shizuku denied."
-        }
-    }
-
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_main)
-        engine = BoostEngine(this)
-
-        tierSlider = findViewById(R.id.tier_slider)
-        tierLabel = findViewById(R.id.tier_label)
-        boostBtn = findViewById(R.id.boost_btn)
-        revertBtn = findViewById(R.id.revert_btn)
-        diagBtn = findViewById(R.id.diag_btn)
-        thermalBtn = findViewById(R.id.thermal_btn)
-        status = findViewById(R.id.status)
-        appList = findViewById(R.id.app_list)
-
-        Shizuku.addRequestPermissionResultListener(shizukuListener)
-        if (Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED)
-            Shizuku.requestPermission(REQ)
-
-        tierSlider.max = 2
-        tierSlider.progress = 0
-        tierLabel.text = "Tier: Safe"
-        tierSlider.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
-                tierLabel.text = "Tier: " + Tier.from(p + 1).label
-            }
-            override fun onStartTrackingTouch(sb: SeekBar?) {}
-            override fun onStopTrackingTouch(sb: SeekBar?) {}
-        })
-
-        boostBtn.setOnClickListener { preflightAndBoost() }
-        revertBtn.setOnClickListener { doRevert() }
-        diagBtn.setOnClickListener { doDiagnostics() }
-        thermalBtn.setOnClickListener {
-            startForegroundService(Intent(this, ThermalService::class.java))
-            status.text = "Thermal watch started."
-        }
-
         loadApps()
     }
 
@@ -156,7 +84,7 @@ class MainActivity : AppCompatActivity() {
 
         for (info in resolveInfos) {
             val pkg = info.activityInfo.packageName
-            if (pkg != packageName) { // Don't list ourselves
+            if (pkg != packageName) { 
                 packages.add(pkg)
                 appNames.add(info.loadLabel(pm).toString())
             }

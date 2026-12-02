@@ -2,7 +2,6 @@ package com.noob.booster
 
 import rikka.shizuku.Shizuku
 import rikka.shizuku.ShizukuRemoteProcess
-import java.util.concurrent.TimeUnit
 
 data class ShellResult(val code: Int, val out: String, val err: String) {
     val ok get() = code == 0
@@ -14,7 +13,7 @@ object ShellRunner {
         try { Shizuku.pingBinder() && Shizuku.checkSelfPermission() == 0 }
         catch (_: Throwable) { false }
 
-    fun run(cmd: String, timeoutMs: Long = 10_000): ShellResult {
+    fun run(cmd: String): ShellResult {
         if (!available()) return ShellResult(-1, "", "shizuku unavailable")
         return try {
             val method = Shizuku::class.java.getDeclaredMethod(
@@ -24,21 +23,29 @@ object ShellRunner {
                 String::class.java
             )
             method.isAccessible = true
-            val proc = method.invoke(null, arrayOf("sh", "-c", cmd), null, null) as ShizukuRemoteProcess
+            
+            // Append a marker with the exit code to the end of the command
+            val fullCmd = "$cmd; echo \"\nEXIT_CODE:\$?\""
+            val proc = method.invoke(null, arrayOf("sh", "-c", fullCmd), null, null) as ShizukuRemoteProcess
 
-            val outBuilder = StringBuilder()
-            val errBuilder = StringBuilder()
-            val t1 = Thread { proc.inputStream.bufferedReader().forEachLine { outBuilder.appendLine(it) } }
-            val t2 = Thread { proc.errorStream.bufferedReader().forEachLine { errBuilder.appendLine(it) } }
-            t1.start(); t2.start()
-
-            val finished = proc.waitFor(timeoutMs, TimeUnit.MILLISECONDS)
-            if (!finished) {
-                proc.destroy()
-                return ShellResult(-2, outBuilder.toString(), "timeout")
+            // Read the streams directly. This blocks until the shell exits and closes the stream.
+            val outStr = proc.inputStream.bufferedReader().use { it.readText() }
+            val errStr = proc.errorStream.bufferedReader().use { it.readText() }
+            
+            val lines = outStr.trim().lines()
+            var exitCode = -1
+            val cleanOut = StringBuilder()
+            
+            // Parse the exit code from the end of the output
+            for (line in lines) {
+                if (line.startsWith("EXIT_CODE:")) {
+                    exitCode = line.removePrefix("EXIT_CODE:").trim().toIntOrNull() ?: -1
+                } else {
+                    cleanOut.appendLine(line)
+                }
             }
-            t1.join(1000); t2.join(1000)
-            ShellResult(proc.exitValue(), outBuilder.toString(), errBuilder.toString())
+            
+            ShellResult(exitCode, cleanOut.toString(), errStr)
         } catch (t: Throwable) {
             ShellResult(-3, "", t.message ?: "shell error")
         }

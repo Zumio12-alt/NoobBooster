@@ -2,7 +2,6 @@ package com.noob.booster
 
 import rikka.shizuku.Shizuku
 import rikka.shizuku.ShizukuRemoteProcess
-import java.io.BufferedReader
 import java.util.concurrent.TimeUnit
 
 data class ShellResult(val code: Int, val out: String, val err: String) {
@@ -15,7 +14,7 @@ object ShellRunner {
         try { Shizuku.pingBinder() && Shizuku.checkSelfPermission() == 0 }
         catch (_: Throwable) { false }
 
-    fun run(cmd: String, timeoutMs: Long = 20_000): ShellResult {
+    fun run(cmd: String, timeoutMs: Long = 10_000): ShellResult {
         if (!available()) return ShellResult(-1, "", "shizuku unavailable")
         return try {
             val method = Shizuku::class.java.getDeclaredMethod(
@@ -27,16 +26,19 @@ object ShellRunner {
             method.isAccessible = true
             val proc = method.invoke(null, arrayOf("sh", "-c", cmd), null, null) as ShizukuRemoteProcess
 
-            val out = proc.inputStream.bufferedReader().use(BufferedReader::readText)
-            val err = proc.errorStream.bufferedReader().use(BufferedReader::readText)
-            
+            val outBuilder = StringBuilder()
+            val errBuilder = StringBuilder()
+            val t1 = Thread { proc.inputStream.bufferedReader().forEachLine { outBuilder.appendLine(it) } }
+            val t2 = Thread { proc.errorStream.bufferedReader().forEachLine { errBuilder.appendLine(it) } }
+            t1.start(); t2.start()
+
             val finished = proc.waitFor(timeoutMs, TimeUnit.MILLISECONDS)
-            if (!finished) { 
-                proc.destroy() 
-                ShellResult(-2, out, "timeout") 
-            } else {
-                ShellResult(proc.exitValue(), out, err)
+            if (!finished) {
+                proc.destroy()
+                return ShellResult(-2, outBuilder.toString(), "timeout")
             }
+            t1.join(1000); t2.join(1000)
+            ShellResult(proc.exitValue(), outBuilder.toString(), errBuilder.toString())
         } catch (t: Throwable) {
             ShellResult(-3, "", t.message ?: "shell error")
         }
